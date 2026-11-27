@@ -1,0 +1,100 @@
+"""Git-backed version history for amount-partition database directories."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+DB_TRACKED_FILES = ("partition", "goals", "periodic", ".gitignore")
+GITIGNORE_CONTENTS = "*.tmp\n"
+INITIAL_COMMIT_MESSAGE = "Initial empty database"
+BASELINE_COMMIT_MESSAGE = "Baseline existing database"
+
+# Local identity so commits work even without a global git config (e.g. CI).
+_LOCAL_USER_NAME = "amount-partition"
+_LOCAL_USER_EMAIL = "amount-partition@localhost"
+
+
+def _run_git(db_dir: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(db_dir), *args],
+        check=check,
+        capture_output=True,
+        text=True,
+    )
+
+
+def is_git_repo(db_dir: Path | str) -> bool:
+    """True only if ``db_dir`` itself is a git work-tree root (not merely inside a parent repo)."""
+    db_dir = Path(db_dir).resolve()
+    result = _run_git(db_dir, "rev-parse", "--show-toplevel", check=False)
+    if result.returncode != 0:
+        return False
+    return Path(result.stdout.strip()).resolve() == db_dir
+
+
+def has_commits(db_dir: Path | str) -> bool:
+    db_dir = Path(db_dir)
+    result = _run_git(db_dir, "rev-parse", "--verify", "HEAD", check=False)
+    return result.returncode == 0
+
+
+def _ensure_gitignore(db_dir: Path) -> None:
+    gitignore = db_dir / ".gitignore"
+    if not gitignore.exists():
+        gitignore.write_text(GITIGNORE_CONTENTS)
+
+
+def _ensure_local_identity(db_dir: Path) -> None:
+    """Set a local user.name / user.email if missing so commits never fail."""
+    name = _run_git(db_dir, "config", "--local", "--get", "user.name", check=False)
+    if name.returncode != 0 or not name.stdout.strip():
+        _run_git(db_dir, "config", "--local", "user.name", _LOCAL_USER_NAME)
+
+    email = _run_git(db_dir, "config", "--local", "--get", "user.email", check=False)
+    if email.returncode != 0 or not email.stdout.strip():
+        _run_git(db_dir, "config", "--local", "user.email", _LOCAL_USER_EMAIL)
+
+
+def _stage_db_files(db_dir: Path) -> None:
+    existing = [name for name in DB_TRACKED_FILES if (db_dir / name).exists()]
+    if existing:
+        _run_git(db_dir, "add", "--", *existing)
+
+
+def _commit_if_staged(db_dir: Path, message: str) -> bool:
+    """Create a commit if the index has staged changes. Returns True if committed."""
+    status = _run_git(db_dir, "diff", "--cached", "--quiet", check=False)
+    if status.returncode == 0:
+        return False
+    _run_git(db_dir, "commit", "-m", message)
+    return True
+
+
+def ensure_db_git(db_dir: Path | str, *, initial: bool = False) -> None:
+    """
+    Ensure ``db_dir`` is a git repo with a baseline commit.
+
+    - If not a repo: ``git init``, write ``.gitignore``, set local identity, commit.
+    - If a repo with no commits: stage DB files and create a baseline commit.
+    - If a repo with commits: no-op (does not auto-commit working-tree changes).
+
+    ``initial=True`` uses the "Initial empty database" message (for ``create_db``);
+    otherwise a non-repo / no-commit path uses the baseline message.
+    """
+    db_dir = Path(db_dir)
+    db_dir.mkdir(parents=True, exist_ok=True)
+
+    newly_initialized = False
+    if not is_git_repo(db_dir):
+        _run_git(db_dir, "init")
+        newly_initialized = True
+
+    _ensure_gitignore(db_dir)
+    _ensure_local_identity(db_dir)
+
+    if newly_initialized or not has_commits(db_dir):
+        _stage_db_files(db_dir)
+        message = INITIAL_COMMIT_MESSAGE if initial else BASELINE_COMMIT_MESSAGE
+        # create_db always has files to commit; if somehow empty, skip quietly
+        _commit_if_staged(db_dir, message)
