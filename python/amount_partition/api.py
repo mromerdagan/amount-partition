@@ -7,6 +7,7 @@ from collections import OrderedDict
 from typing import Dict
 from amount_partition.parsing import dump_balances_file, dump_targets_file, dump_recurring_file ,parse_balances_file, parse_targets_file, parse_recurring_file
 from amount_partition.models import Balance, FreeBalance, CreditBalance, InstalmentBalance, Target, PeriodicDeposit, VirtualBalance, BalanceFactory
+from amount_partition.db_git import ensure_db_git
 
 
 class BudgetManagerApi(object):
@@ -54,6 +55,10 @@ class BudgetManagerApi(object):
 			recurring = parse_recurring_file(recurring_path)
 		except FileNotFoundError as e:
 			raise RuntimeError(f"Error reading files in {db_dir}: {e}")
+
+		# Always-on git: silent init + baseline commit when the DB is not yet a repo.
+		ensure_db_git(db_dir)
+
 		return cls(balances, targets, recurring)
 	
 
@@ -61,6 +66,7 @@ class BudgetManagerApi(object):
 	def create_db(db_path: str) -> None:
 		"""
 		Create a new database at the given location. Raises an error if a DB already exists there.
+		Initializes a git repo in the DB directory with an initial commit.
 		"""
 		db_path = Path(db_path)
 		balances_path = db_path / 'partition'
@@ -72,6 +78,7 @@ class BudgetManagerApi(object):
 		targets = OrderedDict()
 		recurring = OrderedDict()
 		BudgetManagerApi.dump_data_static(db_path, balances, targets, recurring)
+		ensure_db_git(db_path, initial=True)
 
 	@classmethod
 	def from_json(cls, json_data_or_path) -> 'BudgetManagerApi':
