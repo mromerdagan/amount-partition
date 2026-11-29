@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException, Body, Query
-from typing import Dict
+from typing import Dict, Optional
 from amount_partition.api import BudgetManagerApi
 from amount_partition.client.local_budget_client import LocalBudgetManagerClient
 from amount_partition.models import Balance, Target, PeriodicDeposit
@@ -251,5 +251,13 @@ def undo(n: int = Query(1, ge=1), db_dir: str = "."):
         }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/record")
+def record(message: Optional[str] = Query(None), db_dir: str = "."):
+    """Commit tracked DB files and clear the server-side journal."""
+    try:
+        return get_client(db_dir).record(message)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))

@@ -87,6 +87,22 @@ def _commit_if_staged(db_dir: Path, message: str) -> bool:
     return True
 
 
+def has_uncommitted_db_changes(db_dir: Path | str) -> bool:
+    """True if tracked DB files differ from HEAD or are untracked."""
+    db_dir = Path(db_dir)
+    result = _run_git(
+        db_dir, "status", "--porcelain", "--", *DB_TRACKED_FILES, check=False
+    )
+    return bool(result.stdout.strip())
+
+
+def commit_db_files(db_dir: Path | str, message: str) -> bool:
+    """Stage tracked DB files and commit. Returns True if a commit was created."""
+    db_dir = Path(db_dir)
+    _stage_db_files(db_dir)
+    return _commit_if_staged(db_dir, message)
+
+
 def ensure_db_git(db_dir: Path | str, *, initial: bool = False) -> None:
     """
     Ensure ``db_dir`` is a git repo with a baseline commit.

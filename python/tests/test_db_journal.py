@@ -7,12 +7,14 @@ from amount_partition.api import BudgetManagerApi
 from amount_partition.client.local_budget_client import LocalBudgetManagerClient
 from amount_partition.db_git import GITIGNORE_CONTENTS
 from amount_partition.db_journal import (
+    DEFAULT_RECORD_MESSAGE,
     JOURNAL_FILENAME,
     append_entry,
     clear_journal,
     format_display,
     list_entries,
     load_journal,
+    record,
     undo,
 )
 
@@ -149,20 +151,7 @@ class TestUndo(unittest.TestCase):
     def test_undo_restores_then_replays(self):
         """After undo, remaining journal still applies on top of HEAD."""
         self.client.deposit(1000)
-        # Checkpoint-equivalent: manually commit so HEAD has the deposit,
-        # then clear journal as `record` would.
-        import subprocess
-        subprocess.run(
-            ["git", "-C", str(self.db_path), "add", "--", "partition", "goals", "periodic"],
-            check=True,
-            capture_output=True,
-        )
-        subprocess.run(
-            ["git", "-C", str(self.db_path), "commit", "-m", "checkpoint"],
-            check=True,
-            capture_output=True,
-        )
-        clear_journal(self.db_path)
+        self.client.record()
 
         self.client.new_box("vacation")
         self.client.add_to_balance("vacation", 100)
@@ -173,6 +162,83 @@ class TestUndo(unittest.TestCase):
         self.assertEqual(balances["vacation"].amount, 100)
         self.assertEqual(balances["free"].amount, 900)
         self.assertEqual(len(list_entries(self.db_path)), 2)
+
+
+class TestRecord(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.mkdtemp()
+        self.db_path = Path(self.tempdir) / "db"
+        self.client = LocalBudgetManagerClient(str(self.db_path))
+        self.client.create_db(str(self.db_path))
+
+    def tearDown(self):
+        shutil.rmtree(self.tempdir)
+
+    def _git_log_subject(self) -> str:
+        import subprocess
+        return subprocess.run(
+            ["git", "-C", str(self.db_path), "log", "-1", "--pretty=%s"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def _git_log_body(self) -> str:
+        import subprocess
+        return subprocess.run(
+            ["git", "-C", str(self.db_path), "log", "-1", "--pretty=%B"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def test_record_noop_when_clean(self):
+        result = self.client.record()
+        self.assertFalse(result["committed"])
+        self.assertIn("Nothing to record", result["detail"])
+
+    def test_record_commits_and_clears_journal(self):
+        self.client.new_box("vacation")
+        self.client.deposit(500)
+        self.client.add_to_balance("vacation", 100)
+
+        result = self.client.record()
+        self.assertTrue(result["committed"])
+        expected = (
+            f"{DEFAULT_RECORD_MESSAGE}\n"
+            "\n"
+            "- new_box vacation\n"
+            "- deposit 500\n"
+            "- add_to_balance vacation 100"
+        )
+        self.assertEqual(result["message"], expected)
+        self.assertEqual(load_journal(self.db_path), [])
+        self.assertFalse((self.db_path / JOURNAL_FILENAME).exists())
+        self.assertEqual(self._git_log_subject(), DEFAULT_RECORD_MESSAGE)
+        self.assertEqual(self._git_log_body(), result["message"])
+
+    def test_record_custom_message(self):
+        self.client.deposit(100)
+        result = self.client.record("checkpoint after deposit")
+        self.assertTrue(result["committed"])
+        self.assertEqual(result["message"], "checkpoint after deposit")
+        self.assertEqual(self._git_log_subject(), "checkpoint after deposit")
+        self.assertEqual(load_journal(self.db_path), [])
+
+    def test_record_fallback_message_when_journal_empty_but_dirty(self):
+        # Hand-edit a tracked file without journaling.
+        partition = self.db_path / "partition"
+        partition.write_text(partition.read_text() + "# note\n")
+        result = record(self.db_path)
+        self.assertTrue(result["committed"])
+        self.assertEqual(result["message"], DEFAULT_RECORD_MESSAGE)
+        self.assertEqual(self._git_log_subject(), DEFAULT_RECORD_MESSAGE)
+
+    def test_record_second_call_is_noop(self):
+        self.client.deposit(50)
+        self.assertTrue(self.client.record()["committed"])
+        again = self.client.record()
+        self.assertFalse(again["committed"])
 
 
 if __name__ == "__main__":

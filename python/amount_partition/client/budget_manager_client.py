@@ -123,3 +123,8 @@ class BudgetManagerClient(ABC):
     def undo(self, n: int = 1) -> List[Dict]:
         """Undo the last n journaled mutations. Returns the undone journal entries."""
         pass
+
+    @abstractmethod
+    def record(self, message: Optional[str] = None) -> Dict:
+        """Commit tracked DB files and clear the journal. Returns status dict."""
+        pass

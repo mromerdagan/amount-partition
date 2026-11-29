@@ -1,7 +1,7 @@
 from typing import Optional
 from amount_partition.api import BudgetManagerApi
 from amount_partition.client.budget_manager_client import BudgetManagerClient
-from amount_partition.db_journal import append_entry, undo as journal_undo
+from amount_partition.db_journal import append_entry, record as journal_record, undo as journal_undo
 
 
 class LocalBudgetManagerClient(BudgetManagerClient):
@@ -185,6 +185,10 @@ class LocalBudgetManagerClient(BudgetManagerClient):
     def undo(self, n: int = 1):
         """Undo the last ``n`` journaled mutations. Returns the undone entries."""
         return journal_undo(self.db_dir, n)
+
+    def record(self, message: Optional[str] = None):
+        """Commit tracked DB files and clear the journal."""
+        return journal_record(self.db_dir, message)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import argparse
 import cmd
 import sys
 import re
+import shlex
 from rich.console import Console
 from rich.table import Table
 
@@ -599,6 +600,38 @@ class BudgetShell(cmd.Cmd):
         for entry in undone:
             display = entry.get("display", entry.get("op", "?"))
             console.print(f"[yellow]Undone:[/yellow] {display}")
+
+    def do_record(self, arg):
+        "Commit DB changes as a checkpoint. Usage: record [-m MESSAGE]"
+        try:
+            parts = shlex.split(arg)
+        except ValueError as e:
+            console.print(f"[red]Error parsing arguments: {e}[/red]")
+            return
+        message = None
+        i = 0
+        while i < len(parts):
+            if parts[i] in ("-m", "--message"):
+                if i + 1 >= len(parts):
+                    console.print("[red]Usage: record [-m MESSAGE][/red]")
+                    return
+                message = parts[i + 1]
+                i += 2
+            else:
+                console.print("[red]Usage: record [-m MESSAGE][/red]")
+                return
+        try:
+            result = self.client.record(message)
+        except Exception as e:
+            console.print(f"[red]Error recording: {e}[/red]")
+            return
+        if not result.get("committed"):
+            console.print(f"[yellow]{result.get('detail', 'Nothing to record')}[/yellow]")
+            return
+        commit_message = result.get("message", "")
+        console.print("[green]Recorded checkpoint:[/green]")
+        for line in commit_message.splitlines() or [commit_message]:
+            console.print(f"  {line}")
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Interactive Budget CLI")
