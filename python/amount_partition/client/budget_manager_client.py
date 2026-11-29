@@ -128,3 +128,8 @@ class BudgetManagerClient(ABC):
     def record(self, message: Optional[str] = None) -> Dict:
         """Commit tracked DB files and clear the journal. Returns status dict."""
         pass
+
+    @abstractmethod
+    def status(self, raw: bool = False) -> Dict:
+        """Unrecorded journal bullets / dirty state since last record."""
+        pass

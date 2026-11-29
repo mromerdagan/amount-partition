@@ -15,6 +15,7 @@ from amount_partition.db_journal import (
     list_entries,
     load_journal,
     record,
+    status,
     undo,
 )
 
@@ -162,6 +163,67 @@ class TestUndo(unittest.TestCase):
         self.assertEqual(balances["vacation"].amount, 100)
         self.assertEqual(balances["free"].amount, 900)
         self.assertEqual(len(list_entries(self.db_path)), 2)
+
+
+class TestStatus(unittest.TestCase):
+    def setUp(self):
+        self.tempdir = tempfile.mkdtemp()
+        self.db_path = Path(self.tempdir) / "db"
+        self.client = LocalBudgetManagerClient(str(self.db_path))
+        self.client.create_db(str(self.db_path))
+
+    def tearDown(self):
+        shutil.rmtree(self.tempdir)
+
+    def test_status_clean(self):
+        st = self.client.status()
+        self.assertFalse(st["unrecorded"])
+        self.assertFalse(st["git_dirty"])
+        self.assertFalse(st["hand_edited"])
+        self.assertEqual(st["displays"], [])
+        self.assertNotIn("diff", st)
+
+    def test_status_shows_journal_bullets(self):
+        self.client.new_box("vacation")
+        self.client.deposit(100)
+        self.client.add_to_balance("vacation", 50)
+        self.client.spend("vacation", 25)
+
+        st = self.client.status()
+        self.assertTrue(st["unrecorded"])
+        self.assertTrue(st["git_dirty"])
+        self.assertFalse(st["hand_edited"])
+        self.assertEqual(
+            st["displays"],
+            [
+                "new_box vacation",
+                "deposit 100",
+                "add_to_balance vacation 50",
+                "spend vacation 25",
+            ],
+        )
+
+    def test_status_clean_after_record(self):
+        self.client.deposit(50)
+        self.client.record()
+        st = self.client.status()
+        self.assertFalse(st["unrecorded"])
+        self.assertEqual(st["displays"], [])
+
+    def test_status_hand_edited_with_raw_diff(self):
+        partition = self.db_path / "partition"
+        partition.write_text(partition.read_text() + "# note\n")
+
+        st = status(self.db_path)
+        self.assertTrue(st["unrecorded"])
+        self.assertTrue(st["hand_edited"])
+        self.assertEqual(st["displays"], [])
+        self.assertNotIn("diff", st)
+
+        st_raw = status(self.db_path, raw=True)
+        self.assertTrue(st_raw["hand_edited"])
+        self.assertIn("diff", st_raw)
+        self.assertIn("# note", st_raw["diff"])
 
 
 class TestRecord(unittest.TestCase):

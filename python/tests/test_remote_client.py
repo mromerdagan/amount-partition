@@ -281,6 +281,49 @@ class TestRemoteBudgetManagerClient(unittest.TestCase):
             params={"db_dir": "/tmp/budget"},
         )
 
+    @patch("amount_partition.client.remote_budget_client.requests.get")
+    def test_status(self, mock_get):
+        mock_response = Mock()
+        mock_response.json.return_value = {
+            "displays": ["spend vacation 100"],
+            "unrecorded": True,
+            "git_dirty": True,
+            "hand_edited": False,
+            "entries": [{"op": "spend", "display": "spend vacation 100"}],
+        }
+        mock_response.status_code = 200
+        mock_get.return_value = mock_response
+
+        result = self.client.status()
+        self.assertTrue(result["unrecorded"])
+        self.assertEqual(result["displays"], ["spend vacation 100"])
+        mock_get.assert_called_once_with(
+            "http://fake-api/status",
+            params={"db_dir": "/tmp/budget", "raw": "false"},
+        )
+
+    @patch("amount_partition.client.remote_budget_client.requests.get")
+    def test_status_raw(self, mock_get):
+        mock_response = Mock()
+        mock_response.json.return_value = {
+            "displays": [],
+            "unrecorded": True,
+            "git_dirty": True,
+            "hand_edited": True,
+            "entries": [],
+            "diff": "diff --git a/partition b/partition\n",
+        }
+        mock_response.status_code = 200
+        mock_get.return_value = mock_response
+
+        result = self.client.status(raw=True)
+        self.assertTrue(result["hand_edited"])
+        self.assertIn("diff", result)
+        mock_get.assert_called_once_with(
+            "http://fake-api/status",
+            params={"db_dir": "/tmp/budget", "raw": "true"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

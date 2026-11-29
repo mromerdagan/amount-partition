@@ -24,21 +24,47 @@ class BudgetShell(cmd.Cmd):
         
         # Set up the prompt with client information
         if isinstance(client, RemoteBudgetManagerClient):
-            self.prompt = f"[budget|remote:{client.api_url}|db:{client.db_path}] > "
+            self._prompt_base = f"[budget|remote:{client.api_url}|db:{client.db_path}"
             self.db_location = client.db_path
         elif isinstance(client, LocalBudgetManagerClient):
-            # Local client
-            self.prompt = f"[budget|local|db:{client.db_dir}] > "
+            self._prompt_base = f"[budget|local|db:{client.db_dir}"
             self.db_location = client.db_dir
         else:
-            self.prompt = "[budget] > "
+            self._prompt_base = "[budget"
+            self.db_location = None
+        self._refresh_prompt()
+
+    def _refresh_prompt(self):
+        marker = ""
+        try:
+            if self.client.status().get("unrecorded"):
+                marker = "|unrecorded"
+        except Exception:
+            pass
+        self.prompt = f"{self._prompt_base}{marker}] > "
+
+    def postcmd(self, stop, line):
+        self._refresh_prompt()
+        return stop
 
     def do_exit(self, arg):
         "Exit the CLI"
+        try:
+            if self.client.status().get("unrecorded"):
+                console.print(
+                    "[yellow]Warning: unrecorded changes. Use 'record' to checkpoint.[/yellow]"
+                )
+        except Exception:
+            pass
         return True
 
     def do_quit(self, arg):
         "Exit the CLI (alias for exit)"
+        return self.do_exit(arg)
+
+    def do_EOF(self, arg):
+        "Exit on Ctrl-D"
+        console.print()
         return self.do_exit(arg)
 
     def do_list(self, arg):
@@ -632,6 +658,47 @@ class BudgetShell(cmd.Cmd):
         console.print("[green]Recorded checkpoint:[/green]")
         for line in commit_message.splitlines() or [commit_message]:
             console.print(f"  {line}")
+
+    def do_status(self, arg):
+        "Show unrecorded changes since last record. Usage: status [--raw]"
+        parts = arg.strip().split()
+        raw = False
+        for part in parts:
+            if part == "--raw":
+                raw = True
+            else:
+                console.print("[red]Usage: status [--raw][/red]")
+                return
+        try:
+            st = self.client.status(raw=raw)
+        except Exception as e:
+            console.print(f"[red]Error fetching status: {e}[/red]")
+            return
+
+        displays = st.get("displays") or []
+        if displays:
+            console.print("[bold]Unrecorded changes:[/bold]")
+            for line in displays:
+                console.print(f"- {line}")
+        elif st.get("hand_edited"):
+            console.print(
+                "[yellow]Working tree has uncommitted edits, but the journal is empty "
+                "(files may have been hand-edited).[/yellow]"
+            )
+            if raw:
+                diff = st.get("diff") or ""
+                if diff.strip():
+                    console.print(diff)
+                else:
+                    console.print("[dim](no diff output)[/dim]")
+            else:
+                console.print("[dim]Use status --raw to see git diff.[/dim]")
+        else:
+            console.print("[green]No unrecorded changes.[/green]")
+
+    def do_changes(self, arg):
+        "Alias for status. Usage: changes [--raw]"
+        return self.do_status(arg)
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Interactive Budget CLI")

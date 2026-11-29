@@ -12,6 +12,7 @@ from typing import Any
 
 from amount_partition.db_git import (
     commit_db_files,
+    diff_tracked_files,
     has_uncommitted_db_changes,
     restore_tracked_files,
 )
@@ -79,6 +80,39 @@ def write_journal(db_dir: Path | str, entries: list[dict[str, Any]]) -> None:
 def clear_journal(db_dir: Path | str) -> None:
     """Remove all journal entries."""
     write_journal(db_dir, [])
+
+
+def status(db_dir: Path | str, *, raw: bool = False) -> dict[str, Any]:
+    """
+    Summarize unrecorded changes since the last ``record`` commit.
+
+    Returns a dict with:
+    - ``entries``: journal entry dicts
+    - ``displays``: short display lines for each entry
+    - ``unrecorded``: True if journal is non-empty or tracked files are dirty
+    - ``git_dirty``: True if tracked DB files differ from HEAD
+    - ``hand_edited``: True if git dirty with an empty journal
+    - ``diff``: raw ``git diff`` when ``raw=True`` and ``hand_edited``
+    """
+    db_dir = Path(db_dir)
+    entries = load_journal(db_dir)
+    displays = [
+        entry.get("display")
+        or format_display(entry.get("op", "?"), entry.get("args") or {})
+        for entry in entries
+    ]
+    git_dirty = has_uncommitted_db_changes(db_dir)
+    hand_edited = git_dirty and not entries
+    result: dict[str, Any] = {
+        "entries": entries,
+        "displays": displays,
+        "unrecorded": bool(entries) or git_dirty,
+        "git_dirty": git_dirty,
+        "hand_edited": hand_edited,
+    }
+    if raw and hand_edited:
+        result["diff"] = diff_tracked_files(db_dir)
+    return result
 
 
 def append_entry(
