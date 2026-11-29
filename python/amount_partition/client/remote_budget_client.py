@@ -212,6 +212,12 @@ class RemoteBudgetManagerClient(BudgetManagerClient):
         self._raise_for_detailed_status(response)
         return response.json()
 
+    def status(self, raw: bool = False):
+        params = {"db_dir": self.db_path, "raw": str(raw).lower()}
+        response = requests.get(f"{self.api_url}/status", params=params)
+        self._raise_for_detailed_status(response)
+        return response.json()
+
 if __name__ == "__main__":
     import json
     api_url = "http://127.0.0.1:8002"

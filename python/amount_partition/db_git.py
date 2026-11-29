@@ -96,6 +96,15 @@ def has_uncommitted_db_changes(db_dir: Path | str) -> bool:
     return bool(result.stdout.strip())
 
 
+def diff_tracked_files(db_dir: Path | str) -> str:
+    """Return ``git diff`` (incl. untracked as new) for tracked DB files."""
+    db_dir = Path(db_dir)
+    result = _run_git(
+        db_dir, "diff", "HEAD", "--", *DB_TRACKED_FILES, check=False
+    )
+    return result.stdout
+
+
 def commit_db_files(db_dir: Path | str, message: str) -> bool:
     """Stage tracked DB files and commit. Returns True if a commit was created."""
     db_dir = Path(db_dir)

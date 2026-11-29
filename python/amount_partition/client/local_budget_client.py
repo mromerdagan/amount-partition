@@ -1,7 +1,12 @@
 from typing import Optional
 from amount_partition.api import BudgetManagerApi
 from amount_partition.client.budget_manager_client import BudgetManagerClient
-from amount_partition.db_journal import append_entry, record as journal_record, undo as journal_undo
+from amount_partition.db_journal import (
+    append_entry,
+    record as journal_record,
+    status as journal_status,
+    undo as journal_undo,
+)
 
 
 class LocalBudgetManagerClient(BudgetManagerClient):
@@ -189,6 +194,10 @@ class LocalBudgetManagerClient(BudgetManagerClient):
     def record(self, message: Optional[str] = None):
         """Commit tracked DB files and clear the journal."""
         return journal_record(self.db_dir, message)
+
+    def status(self, raw: bool = False):
+        """Unrecorded journal bullets / dirty state since last record."""
+        return journal_status(self.db_dir, raw=raw)
 
 
 if __name__ == "__main__":

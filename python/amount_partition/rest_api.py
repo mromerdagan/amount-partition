@@ -261,3 +261,11 @@ def record(message: Optional[str] = Query(None), db_dir: str = "."):
         return get_client(db_dir).record(message)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/status")
+def status(raw: bool = Query(False), db_dir: str = "."):
+    """Unrecorded journal bullets / dirty state since last record."""
+    try:
+        return get_client(db_dir).status(raw=raw)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
