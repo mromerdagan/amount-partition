@@ -17,7 +17,28 @@ console = Console()
 
 class BudgetShell(cmd.Cmd):
     intro = "Welcome to Budget CLI. Type 'help' or '?' to list commands.\n"
-    
+
+    # Commands stay flat to invoke; help groups them by topic.
+    COMMAND_GROUPS = (
+        ("Inspect", ("list", "balances", "targets", "recurring", "status", "changes")),
+        ("Money", ("deposit", "withdraw", "add", "spend", "transfer")),
+        ("Boxes", ("new_box", "remove_box", "rename_box")),
+        (
+            "Planning",
+            (
+                "set_target",
+                "set_recurring",
+                "remove_recurring",
+                "plan_deposits",
+                "plan_and_apply_deposits",
+            ),
+        ),
+        ("Credit", ("new_loan", "new_instalment")),
+        ("DB / history", ("create_db", "export_json", "import_json", "undo", "record")),
+        ("Shell", ("exit", "quit", "help")),
+    )
+    _HELP_HIDDEN = frozenset({"EOF"})
+
     def __init__(self, client):
         super().__init__()
         self.client = client
@@ -46,6 +67,33 @@ class BudgetShell(cmd.Cmd):
     def postcmd(self, stop, line):
         self._refresh_prompt()
         return stop
+
+    def do_help(self, arg):
+        "List commands by topic, or show help for one command. Usage: help [command]"
+        if arg:
+            return super().do_help(arg)
+
+        available = {
+            name[3:]
+            for name in self.get_names()
+            if name.startswith("do_") and name[3:] not in self._HELP_HIDDEN
+        }
+        grouped = set()
+        console.print("[bold]Documented commands (type help <topic>):[/bold]\n")
+        for title, commands in self.COMMAND_GROUPS:
+            present = [c for c in commands if c in available]
+            if not present:
+                continue
+            grouped.update(present)
+            console.print(f"[cyan]{title}[/cyan]")
+            console.print("  " + "  ".join(present))
+            console.print()
+
+        other = sorted(available - grouped)
+        if other:
+            console.print("[cyan]Other[/cyan]")
+            console.print("  " + "  ".join(other))
+            console.print()
 
     def do_exit(self, arg):
         "Exit the CLI"
