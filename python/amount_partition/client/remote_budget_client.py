@@ -204,6 +204,14 @@ class RemoteBudgetManagerClient(BudgetManagerClient):
         self._raise_for_detailed_status(response)
         return response.json().get("undone", [])
 
+    def record(self, message: str | None = None):
+        params = {"db_dir": self.db_path}
+        if message is not None:
+            params["message"] = message
+        response = requests.post(f"{self.api_url}/record", params=params)
+        self._raise_for_detailed_status(response)
+        return response.json()
+
 if __name__ == "__main__":
     import json
     api_url = "http://127.0.0.1:8002"

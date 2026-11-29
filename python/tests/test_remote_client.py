@@ -250,6 +250,37 @@ class TestRemoteBudgetManagerClient(unittest.TestCase):
             params={"db_dir": "/tmp/budget"}
         )
 
+    @patch("amount_partition.client.remote_budget_client.requests.post")
+    def test_record(self, mock_post):
+        mock_response = Mock()
+        mock_response.json.return_value = {
+            "committed": True,
+            "message": "deposit 100",
+        }
+        mock_response.status_code = 200
+        mock_post.return_value = mock_response
+
+        result = self.client.record("custom msg")
+        self.assertTrue(result["committed"])
+        mock_post.assert_called_once_with(
+            "http://fake-api/record",
+            params={"db_dir": "/tmp/budget", "message": "custom msg"},
+        )
+
+    @patch("amount_partition.client.remote_budget_client.requests.post")
+    def test_record_without_message(self, mock_post):
+        mock_response = Mock()
+        mock_response.json.return_value = {"committed": False, "detail": "Nothing to record"}
+        mock_response.status_code = 200
+        mock_post.return_value = mock_response
+
+        result = self.client.record()
+        self.assertFalse(result["committed"])
+        mock_post.assert_called_once_with(
+            "http://fake-api/record",
+            params={"db_dir": "/tmp/budget"},
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,9 +10,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from amount_partition.db_git import restore_tracked_files
+from amount_partition.db_git import (
+    commit_db_files,
+    has_uncommitted_db_changes,
+    restore_tracked_files,
+)
 
 JOURNAL_FILENAME = "journal.json"
+DEFAULT_RECORD_MESSAGE = "Update budget - Automatic message"
 
 
 def journal_path(db_dir: Path | str) -> Path:
@@ -136,3 +141,52 @@ def undo(db_dir: Path | str, n: int = 1) -> list[dict[str, Any]]:
         _replay_entry(db_dir, entry)
     write_journal(db_dir, remaining)
     return undone
+
+
+def _commit_message_from_journal(entries: list[dict[str, Any]]) -> str:
+    """Build default subject with a bullet body of journal displays."""
+    displays = [
+        entry.get("display")
+        or format_display(entry.get("op", "?"), entry.get("args") or {})
+        for entry in entries
+    ]
+    displays = [d for d in displays if d]
+    if not displays:
+        return DEFAULT_RECORD_MESSAGE
+    body = "\n".join(f"- {d}" for d in displays)
+    return f"{DEFAULT_RECORD_MESSAGE}\n\n{body}"
+
+
+def record(db_dir: Path | str, message: str | None = None) -> dict[str, Any]:
+    """
+    Commit tracked DB files as a checkpoint and clear the journal.
+
+    Default commit message uses ``DEFAULT_RECORD_MESSAGE`` as subject and a
+    bullet body of journal display lines; ``message`` overrides. Falls back
+    to subject-only when the journal has no displays.
+
+    Returns a dict with ``committed`` (bool) and ``message`` (str | None).
+    When there is nothing to commit (clean tree + empty journal), returns
+    ``{"committed": False, "message": None, "detail": "Nothing to record"}``.
+    """
+    db_dir = Path(db_dir)
+    entries = load_journal(db_dir)
+    dirty = has_uncommitted_db_changes(db_dir)
+
+    if not dirty and not entries:
+        return {
+            "committed": False,
+            "message": None,
+            "detail": "Nothing to record",
+        }
+
+    commit_message = message if message is not None else _commit_message_from_journal(entries)
+    if not commit_db_files(db_dir, commit_message):
+        return {
+            "committed": False,
+            "message": None,
+            "detail": "Nothing to record",
+        }
+
+    clear_journal(db_dir)
+    return {"committed": True, "message": commit_message}
