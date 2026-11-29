@@ -1,7 +1,7 @@
-from fastapi import FastAPI, HTTPException, Body, UploadFile, File, Query
-import json
-from typing import List, Dict
+from fastapi import FastAPI, HTTPException, Body, Query
+from typing import Dict
 from amount_partition.api import BudgetManagerApi
+from amount_partition.client.local_budget_client import LocalBudgetManagerClient
 from amount_partition.models import Balance, Target, PeriodicDeposit
 from amount_partition.schemas import (
     BalanceResponse, NewInstalmentRequest, PlanAndApplyRequest, PlanDepositsRequest, TargetResponse, PeriodicDepositResponse, DepositRequest, SetTargetRequest, RemoveTargetRequest, SetRecurringRequest, RemoveRecurringRequest, WithdrawRequest, SpendRequest, AddToBalanceRequest, TransferRequest, NewBoxRequest, RemoveBoxRequest, RenameBoxRequest, NewLoanRequest, CreateDbRequest
@@ -11,6 +11,10 @@ app = FastAPI()
 
 def get_manager(db_dir: str) -> BudgetManagerApi:
     return BudgetManagerApi.from_storage(db_dir)
+
+def get_client(db_dir: str) -> LocalBudgetManagerClient:
+    """Local client so mutating REST calls journal next to the DB files."""
+    return LocalBudgetManagerClient(db_dir)
 
 @app.get("/list_balances")
 def list_balances(db_dir: str = "."):
@@ -61,109 +65,70 @@ def get_recurring(db_dir: str = "."):
 @app.post("/deposit")
 def deposit(req: DepositRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.deposit(req.amount, monthly=req.monthly)
-        manager.dump_data(db_dir)
-        return {"free": manager.balances["free"].amount}
+        return get_client(db_dir).deposit(req.amount, monthly=req.monthly)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/withdraw")
 def withdraw(req: WithdrawRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.withdraw(req.amount)
-        manager.dump_data(db_dir)
-        return {"free": manager.balances["free"].amount}
+        return get_client(db_dir).withdraw(req.amount)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/add_to_balance")
 def add_to_balance(req: AddToBalanceRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.add_to_balance(req.boxname, req.amount)
-        manager.dump_data(db_dir)
-        return {
-            "balance": manager.balances[req.boxname].amount,
-            "free": manager.balances["free"].amount,
-        }
+        return get_client(db_dir).add_to_balance(req.boxname, req.amount)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/spend")
 def spend(req: SpendRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.spend(req.boxname, req.amount, req.use_credit)
-        manager.dump_data(db_dir)
-        return {
-            "balance": manager.balances[req.boxname].amount,
-            "credit-spent": manager.balances["credit-spent"].amount,
-        }
+        return get_client(db_dir).spend(req.boxname, req.amount, req.use_credit)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/transfer_between_balances")
 def transfer_between_balances(req: TransferRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.transfer_between_balances(req.from_box, req.to_box, req.amount)
-        manager.dump_data(db_dir)
-        return {
-            "from_box": manager.balances[req.from_box].amount,
-            "to_box": manager.balances[req.to_box].amount,
-        }
+        return get_client(db_dir).transfer_between_balances(req.from_box, req.to_box, req.amount)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/new_box")
 def new_box(req: NewBoxRequest, db_dir: str = "."):
-    manager = get_manager(db_dir)
     try:
-        manager.new_box(req.boxname)
-        manager.dump_data(db_dir)
+        return get_client(db_dir).new_box(req.boxname)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"status": "ok"}
 
 @app.post("/remove_box")
 def remove_box(req: RemoveBoxRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.remove_box(req.boxname)
-        manager.dump_data(db_dir)
+        return get_client(db_dir).remove_box(req.boxname)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"status": "ok"}
 
 @app.post("/rename_box")
 def rename_box(req: RenameBoxRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.rename_box(req.old_name, req.new_name)
-        manager.dump_data(db_dir)
+        return get_client(db_dir).rename_box(req.old_name, req.new_name)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"status": "ok"}
 
 @app.post("/set_target")
 def set_target(req: SetTargetRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.set_target(req.boxname, req.goal, req.due)
-        manager.dump_data(db_dir)
-        return {"status": "ok"}
+        return get_client(db_dir).set_target(req.boxname, req.goal, req.due)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/remove_target")
 def remove_target(req: RemoveTargetRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.remove_target(req.name)
-        manager.dump_data(db_dir)
-        return {"status": "ok"}
+        return get_client(db_dir).remove_target(req.name)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -171,10 +136,7 @@ def remove_target(req: RemoveTargetRequest, db_dir: str = "."):
 def set_recurring(req: SetRecurringRequest, db_dir: str = "."):
     """ Set a recurring deposit for a specific balance. """
     try:
-        manager = get_manager(db_dir)
-        manager.set_recurring(req.boxname, req.monthly, req.target)
-        manager.dump_data(db_dir)
-        return {"status": "ok"}
+        return get_client(db_dir).set_recurring(req.boxname, req.monthly, req.target)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -182,20 +144,14 @@ def set_recurring(req: SetRecurringRequest, db_dir: str = "."):
 def remove_recurring(req: RemoveRecurringRequest, db_dir: str = "."):
     """ Remove a recurring deposit for a specific balance. """
     try:
-        manager = get_manager(db_dir)
-        manager.remove_recurring(req.boxname)
-        manager.dump_data(db_dir)
-        return {"status": "ok"}
+        return get_client(db_dir).remove_recurring(req.boxname)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/new_loan")
 def new_loan(req: NewLoanRequest, db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.new_loan(req.amount, req.due)
-        manager.dump_data(db_dir)
-        return {"status": "ok"}
+        return get_client(db_dir).new_loan(req.amount, req.due)
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -222,9 +178,7 @@ def export_json(db_dir: str = "."):
 @app.post("/import_json")
 async def import_json(db_dir: str = ".", data: dict = Body(...)):
     try:
-        manager = BudgetManagerApi.from_json(data)
-        manager.dump_data(db_dir)
-        return {"status": "imported", "db_dir": db_dir}
+        return get_client(db_dir).import_json(data)
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Failed to import JSON: {e}")
 
@@ -264,13 +218,11 @@ def plan_and_apply(req: PlanAndApplyRequest = Body(...), db_dir: str = "."):
     }
     """
     try:
-        manager = get_manager(db_dir)
-        plan = manager.plan_and_apply(
+        plan = get_client(db_dir).plan_and_apply(
             is_monthly=req.is_monthly,
             skip=req.skip,
             amount_to_use=req.amount_to_use,
         )
-        manager.dump_data(db_dir)
         return {"status": "applied", "plan": plan, "total": sum(plan.values())}
     except ValueError as e:
         # e.g., insufficient 'free' funds, stale state, etc.
@@ -281,12 +233,23 @@ def plan_and_apply(req: PlanAndApplyRequest = Body(...), db_dir: str = "."):
 @app.post("/new_instalment")
 def new_instalment(req: NewInstalmentRequest = Body(...), db_dir: str = "."):
     try:
-        manager = get_manager(db_dir)
-        manager.new_instalment(req.instalment_name, req.from_balance, req.num_instalments, req.monthly_payment)
-        manager.dump_data(db_dir)
-        return {"status": "ok"}
+        return get_client(db_dir).new_instalment(
+            req.instalment_name, req.from_balance, req.num_instalments, req.monthly_payment
+        )
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-
-
+@app.post("/undo")
+def undo(n: int = Query(1, ge=1), db_dir: str = "."):
+    """Undo the last n journaled mutations (server-side journal next to DB files)."""
+    try:
+        undone = get_client(db_dir).undo(n)
+        return {
+            "status": "ok",
+            "undone": undone,
+            "displays": [entry.get("display", "") for entry in undone],
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))

@@ -196,6 +196,14 @@ class RemoteBudgetManagerClient(BudgetManagerClient):
         self._raise_for_detailed_status(response)
         return response.json()
 
+    def undo(self, n: int = 1):
+        response = requests.post(
+            f"{self.api_url}/undo",
+            params={"db_dir": self.db_path, "n": n},
+        )
+        self._raise_for_detailed_status(response)
+        return response.json().get("undone", [])
+
 if __name__ == "__main__":
     import json
     api_url = "http://127.0.0.1:8002"

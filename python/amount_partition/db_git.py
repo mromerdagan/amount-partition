@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 DB_TRACKED_FILES = ("partition", "goals", "periodic", ".gitignore")
-GITIGNORE_CONTENTS = "*.tmp\n"
+GITIGNORE_CONTENTS = "*.tmp\njournal.json\n"
 INITIAL_COMMIT_MESSAGE = "Initial empty database"
 BASELINE_COMMIT_MESSAGE = "Baseline existing database"
 
@@ -40,9 +40,25 @@ def has_commits(db_dir: Path | str) -> bool:
 
 
 def _ensure_gitignore(db_dir: Path) -> None:
+    """Ensure ``.gitignore`` exists and ignores tmp files + the command journal."""
     gitignore = db_dir / ".gitignore"
     if not gitignore.exists():
         gitignore.write_text(GITIGNORE_CONTENTS)
+        return
+    existing = gitignore.read_text()
+    lines_to_add = []
+    for line in GITIGNORE_CONTENTS.splitlines():
+        if line and line not in existing.splitlines():
+            lines_to_add.append(line)
+    if lines_to_add:
+        suffix = "" if existing.endswith("\n") or not existing else "\n"
+        gitignore.write_text(existing + suffix + "\n".join(lines_to_add) + "\n")
+
+
+def restore_tracked_files(db_dir: Path | str) -> None:
+    """Restore DB tracked files from ``HEAD`` (discards uncommitted edits to them)."""
+    db_dir = Path(db_dir)
+    _run_git(db_dir, "checkout", "HEAD", "--", *DB_TRACKED_FILES)
 
 
 def _ensure_local_identity(db_dir: Path) -> None:
