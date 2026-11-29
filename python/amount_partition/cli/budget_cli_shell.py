@@ -27,6 +27,7 @@ class BudgetShell(cmd.Cmd):
             "Planning",
             (
                 "set_target",
+                "remove_target",
                 "set_recurring",
                 "remove_recurring",
                 "plan_deposits",
@@ -404,6 +405,19 @@ class BudgetShell(cmd.Cmd):
             return
         
         console.print(f"Set target for {box}: {goal} by {due}. Result: {result}")
+
+    def do_remove_target(self, arg):
+        "Remove a target for a box. Usage: remove_target <box>"
+        box = arg.strip()
+        if not box:
+            console.print("[red]Usage: remove_target <box>[/red]")
+            return
+        try:
+            self.client.remove_target(box)
+        except Exception as e:
+            console.print(f"[red]Error removing target for box '{box}': {e}[/red]")
+            return
+        console.print(f"Removed target for box '{box}'")
     
     def do_set_recurring(self, arg):
         "Set a recurring deposit for a box. Usage: set_recurring <box> <monthly> <target>"
