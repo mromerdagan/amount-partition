@@ -265,6 +265,16 @@ class TestSetTarget(unittest.TestCase):
         self.assertEqual(self.db._targets['goalbox'].goal, 500)
         self.assertEqual(self.db._targets['goalbox'].due.strftime('%Y-%m'), '2030-01')
 
+    def test_remove_target(self):
+        self.db.set_target('goalbox', 500, '2030-01')
+        self.db.remove_target('goalbox')
+        self.assertNotIn('goalbox', self.db._targets)
+
+    def test_remove_target_missing_raises_keyerror(self):
+        with self.assertRaises(KeyError):
+            self.db.remove_target('goalbox')
+
+
 class TestSuggestDepositsApplySuggestion(unittest.TestCase):
     def setUp(self):
         self.tempdir = tempfile.mkdtemp()

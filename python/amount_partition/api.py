@@ -289,7 +289,7 @@ class BudgetManagerApi(object):
 	def set_target(self, boxname: str, goal: int, due: str) -> None:
 		"""Set a target amount and due date for a balance."""
 		if not(boxname in self._balances):
-			raise KeyError(f"Key '{boxname}' is missing from database ('{self.db_dir}')")
+			raise KeyError(f"Key '{boxname}' is missing from balances")
 		# Make sure target isn't already a recurring deposit
 		if boxname in self._recurring:
 			raise ValueError(f"Target for '{boxname}' cannot be set because it is already a recurring deposit")
@@ -299,14 +299,14 @@ class BudgetManagerApi(object):
 	def remove_target(self, boxname: str) -> None:
 		"""Remove a target for the given balance."""
 		if not(boxname in self._targets):
-			raise KeyError(f"Key '{boxname}' is missing from targets ('{self.targets_path}')")
+			raise KeyError(f"Key '{boxname}' is missing from targets")
 		del(self._targets[boxname])
 	
 	#### Recurring payments related methods
 	def set_recurring(self, boxname: str, periodic_amount: int, target: int = 0) -> None:
 		"""Set a recurring deposit for a balance, with an optional target amount."""
 		if not(boxname in self._balances):
-			raise KeyError(f"Key '{boxname}' is missing from database ('{self.db_dir}')")
+			raise KeyError(f"Key '{boxname}' is missing from balances")
 		# Make sure recurring isn't already a target
 		if boxname in self._targets:
 			raise ValueError(f"Recurring deposit for '{boxname}' cannot be set because it is already a target")
@@ -315,7 +315,7 @@ class BudgetManagerApi(object):
 	def remove_recurring(self, boxname: str) -> None:
 		"""Remove a recurring deposit for the given balance."""
 		if not(boxname in self._recurring):
-			raise KeyError(f"Key '{boxname}' is missing from recurring deposits ('{self.recurring_path}')")
+			raise KeyError(f"Key '{boxname}' is missing from recurring deposits")
 		del(self._recurring[boxname])
 
 	#### Deposits plan methods

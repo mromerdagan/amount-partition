@@ -83,6 +83,21 @@ class TestRemoteBudgetManagerClient(unittest.TestCase):
         )
 
     @patch("amount_partition.client.remote_budget_client.requests.post")
+    def test_remove_target(self, mock_post):
+        mock_response = Mock()
+        mock_response.json.return_value = {"status": "ok"}
+        mock_response.status_code = 200
+        mock_post.return_value = mock_response
+
+        result = self.client.remove_target("vacation")
+        self.assertEqual(result["status"], "ok")
+        mock_post.assert_called_once_with(
+            "http://fake-api/remove_target",
+            json={"name": "vacation"},
+            params={"db_dir": "/tmp/budget"}
+        )
+
+    @patch("amount_partition.client.remote_budget_client.requests.post")
     def test_withdraw(self, mock_post):
         mock_response = Mock()
         mock_response.json.return_value = {"free": 0}
