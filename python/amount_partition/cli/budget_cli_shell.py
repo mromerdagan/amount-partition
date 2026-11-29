@@ -578,6 +578,28 @@ class BudgetShell(cmd.Cmd):
             return
         console.print(f"Created new instalment '{instalment_name}' from '{from_balance}' with {num_instalments} instalments of {monthly_payment} each.")
 
+    def do_undo(self, arg):
+        "Undo the last n unrecorded actions. Usage: undo [n] (default n=1)"
+        parts = arg.strip().split()
+        n = 1
+        if parts:
+            if len(parts) != 1:
+                console.print("[red]Usage: undo [n][/red]")
+                return
+            try:
+                n = int(parts[0])
+            except ValueError:
+                console.print("[red]n must be an integer.[/red]")
+                return
+        try:
+            undone = self.client.undo(n)
+        except Exception as e:
+            console.print(f"[red]Error undoing: {e}[/red]")
+            return
+        for entry in undone:
+            display = entry.get("display", entry.get("op", "?"))
+            console.print(f"[yellow]Undone:[/yellow] {display}")
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Interactive Budget CLI")
     parser.add_argument("--db-path", type=str, required=True, help="Path to database (used for both local and remote)")

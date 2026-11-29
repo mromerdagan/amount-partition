@@ -38,7 +38,7 @@ class TestCreateDbInitializesGit(unittest.TestCase):
         self.assertTrue(is_git_repo(self.db_path))
         self.assertTrue(has_commits(self.db_path))
         self.assertTrue((self.db_path / ".gitignore").exists())
-        self.assertEqual((self.db_path / ".gitignore").read_text(), "*.tmp\n")
+        self.assertEqual((self.db_path / ".gitignore").read_text(), "*.tmp\njournal.json\n")
 
         message = _git(self.db_path, "log", "-1", "--pretty=%s")
         self.assertEqual(message, INITIAL_COMMIT_MESSAGE)

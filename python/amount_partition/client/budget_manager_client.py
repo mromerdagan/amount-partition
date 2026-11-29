@@ -118,3 +118,8 @@ class BudgetManagerClient(ABC):
     def new_instalment(self, instalment_name: str, from_balance: str, num_instalments: int, monthly_payment: int) -> Dict[str, str]:
         """Create a new instalment balance. Returns {"status": "ok"}."""
         pass
+
+    @abstractmethod
+    def undo(self, n: int = 1) -> List[Dict]:
+        """Undo the last n journaled mutations. Returns the undone journal entries."""
+        pass
