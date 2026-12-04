@@ -12,8 +12,10 @@ from typing import Any
 
 from amount_partition.db_git import (
     commit_db_files,
+    commit_gitignore_housekeeping,
     diff_tracked_files,
     has_uncommitted_db_changes,
+    is_git_repo,
     restore_tracked_files,
 )
 
@@ -95,6 +97,10 @@ def status(db_dir: Path | str, *, raw: bool = False) -> dict[str, Any]:
     - ``diff``: raw ``git diff`` when ``raw=True`` and ``hand_edited``
     """
     db_dir = Path(db_dir)
+    # Housekeeping .gitignore must not surface as user-facing "unrecorded".
+    if is_git_repo(db_dir):
+        commit_gitignore_housekeeping(db_dir)
+
     entries = load_journal(db_dir)
     displays = [
         entry.get("display")
