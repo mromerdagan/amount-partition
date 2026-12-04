@@ -1,4 +1,5 @@
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -224,6 +225,22 @@ class TestStatus(unittest.TestCase):
         self.assertTrue(st_raw["hand_edited"])
         self.assertIn("diff", st_raw)
         self.assertIn("# note", st_raw["diff"])
+
+    def test_status_auto_commits_untracked_gitignore(self):
+        subprocess.run(
+            ["git", "-C", str(self.db_path), "rm", "--cached", ".gitignore"],
+            check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "-C", str(self.db_path), "commit", "-m", "drop gitignore"],
+            check=True,
+            capture_output=True,
+        )
+        st = status(self.db_path)
+        self.assertFalse(st["unrecorded"])
+        self.assertFalse(st["hand_edited"])
+        self.assertEqual(st["displays"], [])
 
 
 class TestRecord(unittest.TestCase):

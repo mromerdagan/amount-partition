@@ -9,6 +9,7 @@ DB_TRACKED_FILES = ("partition", "goals", "periodic", ".gitignore")
 GITIGNORE_CONTENTS = "*.tmp\njournal.json\n"
 INITIAL_COMMIT_MESSAGE = "Initial empty database"
 BASELINE_COMMIT_MESSAGE = "Baseline existing database"
+GITIGNORE_COMMIT_MESSAGE = "Update .gitignore"
 
 # Local identity so commits work even without a global git config (e.g. CI).
 _LOCAL_USER_NAME = "amount-partition"
@@ -96,13 +97,68 @@ def has_uncommitted_db_changes(db_dir: Path | str) -> bool:
     return bool(result.stdout.strip())
 
 
+def _porcelain_paths(porcelain: str) -> list[str]:
+    """Parse paths from ``git status --porcelain`` output."""
+    paths: list[str] = []
+    for line in porcelain.splitlines():
+        if len(line) < 4:
+            continue
+        entry = line[3:]
+        if " -> " in entry:
+            entry = entry.split(" -> ", 1)[1]
+        if entry.startswith('"') and entry.endswith('"'):
+            entry = entry[1:-1]
+        paths.append(entry)
+    return paths
+
+
 def diff_tracked_files(db_dir: Path | str) -> str:
     """Return ``git diff`` (incl. untracked as new) for tracked DB files."""
     db_dir = Path(db_dir)
     result = _run_git(
         db_dir, "diff", "HEAD", "--", *DB_TRACKED_FILES, check=False
     )
-    return result.stdout
+    parts: list[str] = []
+    if result.stdout:
+        parts.append(result.stdout)
+
+    # ``git diff HEAD`` skips untracked files; include them explicitly.
+    status = _run_git(
+        db_dir, "status", "--porcelain", "--", *DB_TRACKED_FILES, check=False
+    )
+    for line, path in zip(status.stdout.splitlines(), _porcelain_paths(status.stdout)):
+        if not line.startswith("??"):
+            continue
+        untracked = _run_git(
+            db_dir,
+            "diff",
+            "--no-index",
+            "--",
+            "/dev/null",
+            path,
+            check=False,
+        )
+        if untracked.stdout:
+            parts.append(untracked.stdout)
+    return "".join(parts)
+
+
+def commit_gitignore_housekeeping(db_dir: Path | str) -> bool:
+    """
+    Commit ``.gitignore`` when it differs from HEAD (e.g. newly written).
+
+    Leaves partition/goals/periodic alone. Returns True if a commit was created.
+    """
+    db_dir = Path(db_dir)
+    if not (db_dir / ".gitignore").exists():
+        return False
+    status = _run_git(
+        db_dir, "status", "--porcelain", "--", ".gitignore", check=False
+    )
+    if not status.stdout.strip():
+        return False
+    _run_git(db_dir, "add", "--", ".gitignore")
+    return _commit_if_staged(db_dir, GITIGNORE_COMMIT_MESSAGE)
 
 
 def commit_db_files(db_dir: Path | str, message: str) -> bool:
@@ -118,7 +174,8 @@ def ensure_db_git(db_dir: Path | str, *, initial: bool = False) -> None:
 
     - If not a repo: ``git init``, write ``.gitignore``, set local identity, commit.
     - If a repo with no commits: stage DB files and create a baseline commit.
-    - If a repo with commits: no-op (does not auto-commit working-tree changes).
+    - If a repo with commits: auto-commit ``.gitignore`` housekeeping only;
+      never auto-commit partition/goals/periodic working-tree changes.
 
     ``initial=True`` uses the "Initial empty database" message (for ``create_db``);
     otherwise a non-repo / no-commit path uses the baseline message.
@@ -139,3 +196,5 @@ def ensure_db_git(db_dir: Path | str, *, initial: bool = False) -> None:
         message = INITIAL_COMMIT_MESSAGE if initial else BASELINE_COMMIT_MESSAGE
         # create_db always has files to commit; if somehow empty, skip quietly
         _commit_if_staged(db_dir, message)
+    else:
+        commit_gitignore_housekeeping(db_dir)

@@ -7,9 +7,12 @@ from pathlib import Path
 from amount_partition.api import BudgetManagerApi
 from amount_partition.db_git import (
     BASELINE_COMMIT_MESSAGE,
+    GITIGNORE_COMMIT_MESSAGE,
     INITIAL_COMMIT_MESSAGE,
+    diff_tracked_files,
     ensure_db_git,
     has_commits,
+    has_uncommitted_db_changes,
     is_git_repo,
 )
 
@@ -135,6 +138,27 @@ class TestEnsureDbGitIdempotent(unittest.TestCase):
         count_after = int(_git(self.db_path, "rev-list", "--count", "HEAD"))
         self.assertEqual(count_before, 1)
         self.assertEqual(count_after, 1)
+
+    def test_ensure_commits_untracked_gitignore_only(self):
+        BudgetManagerApi.create_db(str(self.db_path))
+        # Simulate a legacy DB repo that never tracked .gitignore.
+        _git(self.db_path, "rm", "--cached", ".gitignore")
+        _git(self.db_path, "commit", "-m", "drop gitignore")
+        self.assertTrue((self.db_path / ".gitignore").exists())
+        self.assertTrue(has_uncommitted_db_changes(self.db_path))
+
+        ensure_db_git(self.db_path)
+        self.assertFalse(has_uncommitted_db_changes(self.db_path))
+        self.assertEqual(_git(self.db_path, "log", "-1", "--pretty=%s"), GITIGNORE_COMMIT_MESSAGE)
+
+    def test_diff_tracked_files_includes_untracked(self):
+        BudgetManagerApi.create_db(str(self.db_path))
+        _git(self.db_path, "rm", "--cached", ".gitignore")
+        _git(self.db_path, "commit", "-m", "drop gitignore")
+
+        diff = diff_tracked_files(self.db_path)
+        self.assertIn("journal.json", diff)
+        self.assertIn(".gitignore", diff)
 
 
 if __name__ == "__main__":
