@@ -17,7 +17,19 @@ class BudgetManagerApi(object):
 		self._targets = targets or OrderedDict()
 		self._recurring = recurring or OrderedDict()
 		self.now = datetime.now()
-  
+
+	@staticmethod
+	def _validate_box_name(boxname: str) -> None:
+		"""Reject empty names and names containing whitespace."""
+		if not boxname:
+			raise ValueError("Box name cannot be empty")
+		if any(c.isspace() for c in boxname):
+			hint = "-".join(boxname.split())
+			raise ValueError(
+				f"Box name cannot contain whitespace: {boxname!r}. "
+				f"Use hyphens instead (e.g. {hint!r})."
+			)
+
 	@property
 	def total(self) -> VirtualBalance:
 		"""Return the virtual 'total' balance."""
@@ -219,6 +231,7 @@ class BudgetManagerApi(object):
 
 	def new_box(self, boxname: str) -> None:
 		"""Create a new balance with the given name and zero value."""
+		self._validate_box_name(boxname)
 		if boxname in self._balances:
 			raise KeyError(f"Key '{boxname}' is already in database")
 		self._balances[boxname] = Balance(0)
@@ -237,6 +250,7 @@ class BudgetManagerApi(object):
 
 	def rename_box(self, old_name: str, new_name: str) -> None:
 		"""Rename a balance, preserving amount and any related target/recurring entries."""
+		self._validate_box_name(new_name)
 		reserved = {"free", "credit-spent", "total"}
 		if old_name in reserved:
 			raise ValueError(f"Cannot rename reserved box '{old_name}'")
@@ -492,6 +506,7 @@ class BudgetManagerApi(object):
 		ValueError: If total amount (num_intallments * monthly_payment) is greater than available amount in 'from_balance'
 		"""
   
+		self._validate_box_name(instalment_name)
 		if from_balance not in self._balances:
 			raise KeyError(f"Key '{from_balance}' is missing from database")
 		if instalment_name in self._balances:

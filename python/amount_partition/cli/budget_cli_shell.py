@@ -69,6 +69,80 @@ class BudgetShell(cmd.Cmd):
         self._refresh_prompt()
         return stop
 
+    def _box_names(self):
+        try:
+            return list(self.client.list_balances())
+        except Exception:
+            return []
+
+    def _complete_box_token(self, text):
+        return [name for name in self._box_names() if name.startswith(text)]
+
+    @staticmethod
+    def _completing_arg_index(line, begidx):
+        """0-based index of the argument after the command being completed."""
+        prefix = line[:begidx]
+        tokens = prefix.split()
+        if not tokens:
+            return 0
+        if prefix.endswith((" ", "\t")):
+            return len(tokens) - 1
+        return len(tokens) - 2
+
+    def _complete_box_at_positions(self, text, line, begidx, positions):
+        if self._completing_arg_index(line, begidx) in positions:
+            return self._complete_box_token(text)
+        return []
+
+    def _complete_skip_boxes(self, text, line, begidx):
+        """Complete comma-separated box names after --skip."""
+        prefix = line[:begidx]
+        tokens = prefix.split()
+        # cmd passes begidx at the start of the current token, so prefix ends before it.
+        if not tokens or not prefix.endswith((" ", "\t")) or tokens[-1] != "--skip":
+            return []
+        head, _, tail = text.rpartition(",")
+        matches = [name for name in self._box_names() if name.startswith(tail)]
+        if head:
+            return [f"{head},{name}" for name in matches]
+        return matches
+
+    def complete_add(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_spend(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_transfer(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0, 1})
+
+    def complete_remove_box(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_rename_box(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_set_target(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_remove_target(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_set_recurring(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_remove_recurring(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {0})
+
+    def complete_new_instalment(self, text, line, begidx, endidx):
+        return self._complete_box_at_positions(text, line, begidx, {1})
+
+    def complete_plan_deposits(self, text, line, begidx, endidx):
+        return self._complete_skip_boxes(text, line, begidx)
+
+    def complete_plan_and_apply_deposits(self, text, line, begidx, endidx):
+        return self._complete_skip_boxes(text, line, begidx)
+
     def do_help(self, arg):
         "List commands by topic, or show help for one command. Usage: help [command]"
         if arg:

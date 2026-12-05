@@ -233,6 +233,17 @@ class TestNewBoxRemoveBox(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.db.rename_box('vacation', 'savings')
 
+    def test_new_box_rejects_whitespace(self):
+        with self.assertRaises(ValueError) as ctx:
+            self.db.new_box('my vacation')
+        self.assertIn('whitespace', str(ctx.exception).lower())
+        self.assertIn('my-vacation', str(ctx.exception))
+
+    def test_rename_box_rejects_whitespace_in_new_name(self):
+        self.db.new_box('vacation')
+        with self.assertRaises(ValueError):
+            self.db.rename_box('vacation', 'my vacation')
+
 class TestNewLoan(unittest.TestCase):
     def setUp(self):
         self.tempdir = tempfile.mkdtemp()
@@ -433,6 +444,11 @@ class TestInstalment(unittest.TestCase):
         with self.assertRaises(KeyError) as context:
             self.db.new_instalment('existing_box', 'source_box', 5, 100)
         self.assertIn("already exists", str(context.exception))
+
+    def test_instalment_name_rejects_whitespace(self):
+        with self.assertRaises(ValueError) as context:
+            self.db.new_instalment('sofa plan', 'source_box', 5, 100)
+        self.assertIn('whitespace', str(context.exception).lower())
 
     def test_invalid_num_instalments_raises(self):
         with self.assertRaises(ValueError) as context:
